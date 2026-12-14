@@ -12,9 +12,12 @@ import kotlinx.serialization.json.JsonObject
  * type, and carries the fields of that type under `data`.
  *
  * Commits and sessions are the types seen so far. Checkpoints are counted by
- * the service too, and read here by the names the other two use. Pull
- * requests and repositories are counted and dropped: the plugin has nothing
- * to open them in.
+ * the service too, and read here by the names the other two use.
+ *
+ * Those three are the types the plugin lists. A CLI from 0.14.0 on is asked
+ * for them alone, with `--types`. An older CLI has no such flag, and sends
+ * pull requests and repositories as well. They are counted and dropped here,
+ * as a trail is: the search results have no row for them.
  */
 
 /** Hits on one page. Entire's own default is 10, and it accepts more. */
@@ -70,7 +73,7 @@ sealed interface SearchHit {
 
 data class SearchPage(
     val hits: List<SearchHit>,
-    /** How many results the query has in all, of every type. */
+    /** How many results the query has in all, of every type the CLI was asked for. */
     val total: Long,
     /** 1-based. */
     val page: Int,
@@ -134,7 +137,7 @@ private fun readHit(type: String?, data: JsonObject): SearchHit? =
                 )
             }
         }
-        // Pull requests and repositories have nowhere to open in the plugin.
+        // Pull requests, repositories, and trails have no row in the search results.
         else -> null
     }
 

@@ -32,6 +32,10 @@ import io.entire.app.brain.BrainViewState
 import io.entire.app.rows.RowKind
 import io.entire.app.rows.RowNode
 import io.entire.app.repo.RepoManager
+import io.entire.core.cli.SEARCH_PAGE
+import io.entire.core.cli.parseCliVersion
+import io.entire.core.cli.searchArgs
+import io.entire.core.cli.searchTakesTypes
 import io.entire.core.json.parseJson
 import io.entire.core.protocol.DetailMode
 import io.entire.core.trails.TrailFilter
@@ -413,13 +417,24 @@ object PluginInspection {
         delay(700)
     }
 
-    /** What `entire search --json` finds for a query in the project, by type, as the reference. */
-    private fun cliSearchCounts(project: Project, query: String): Map<String, Int> {
-        val entire = EntireService.getInstance(project).cliPath ?: return emptyMap()
-        val process = ProcessBuilder(listOf(entire, "search", "--json", "--limit", "20", "--page", "1", "--", query))
+    /** What a command of the Entire CLI prints, run in the project's folder. */
+    private fun cliOutput(project: Project, entire: String, args: List<String>): String {
+        val process = ProcessBuilder(listOf(entire) + args)
             .directory(java.io.File(project.basePath.orEmpty())).redirectError(ProcessBuilder.Redirect.DISCARD).start()
         val text = process.inputStream.readBytes().toString(Charsets.UTF_8)
         process.waitFor()
+        return text
+    }
+
+    /**
+     * What `entire search --json` finds for a query in the project, by type, as
+     * the reference. It asks the way the plugin does: for the types the plugin
+     * lists, when the CLI is new enough to take `--types`.
+     */
+    private fun cliSearchCounts(project: Project, query: String): Map<String, Int> {
+        val entire = EntireService.getInstance(project).cliPath ?: return emptyMap()
+        val types = searchTakesTypes(parseCliVersion(cliOutput(project, entire, listOf("version"))))
+        val text = cliOutput(project, entire, searchArgs(query, SEARCH_PAGE, 1, types))
         val results = (parseJson(text) as? kotlinx.serialization.json.JsonObject)?.get("results") as? kotlinx.serialization.json.JsonArray ?: return emptyMap()
         return results.mapNotNull { (it as? kotlinx.serialization.json.JsonObject)?.get("type")?.let { t -> (t as kotlinx.serialization.json.JsonPrimitive).content } }
             .groupingBy { it }.eachCount()

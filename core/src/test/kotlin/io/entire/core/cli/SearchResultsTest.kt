@@ -24,8 +24,10 @@ class SearchResultsTest {
                   {"type": "session", "data": {"sessionId": "s-1", "displayName": "Sweep the skew", "prompt": "fix the skew", "agent": "Claude Code",
                     "authorUsername": "ada", "matchedCheckpointId": "a1b2c3d4e5f6", "stepCount": 7}},
                   {"type": "pr", "data": {"id": "12"}},
-                  {"type": "repo", "data": {"id": "o/r"}}
-                ], "total": 4, "page": 2, "total_pages": 3, "counts": {"commit": 1, "session": 1}}
+                  {"type": "repo", "data": {"id": "o/r"}},
+                  {"type": "trail", "data": {"id": "01M8DRQX4H58M1GBV6DGJCAV75", "title": "Sweep the skew"},
+                    "trail": {"projectTrail": {"number": 12}, "changes": []}}
+                ], "total": 5, "page": 2, "total_pages": 3, "counts": {"commit": 1, "session": 1, "trails": 1}}
                 """,
             ),
         )
@@ -41,7 +43,7 @@ class SearchResultsTest {
                         matchedCheckpointId = "a1b2c3d4e5f6", steps = 7,
                     ),
                 ),
-                total = 4,
+                total = 5,
                 page = 2,
                 totalPages = 3,
             ),
@@ -80,6 +82,47 @@ class SearchResultsTest {
         assertTrue(isReadCommand(args))
         assertFalse(isReadCommand(listOf("search", "--json", "--all-repos")))
         assertFalse(isReadCommand(listOf("search", "--json", "--limit", "x", "--page", "1", "--", "q")))
+    }
+
+    @Test
+    fun `a search can ask for the types the plugin lists, and for no others`() {
+        val args = searchArgs("--types", 20, 2, types = true)
+        assertEquals(listOf("search", "--json", "--limit", "20", "--page", "2", "--types", "checkpoints,commits,sessions", "--", "--types"), args)
+        assertTrue(isReadCommand(args))
+        // After the double dash, `--types` is the query.
+        assertTrue(isReadCommand(searchArgs("--types", 20, 2)))
+        assertFalse(isReadCommand(listOf("search", "--json", "--limit", "20", "--page", "2", "--types", "trails", "--", "q")))
+        assertFalse(isReadCommand(listOf("search", "--json", "--limit", "20", "--page", "2", "--types", "checkpoints,commits,sessions,repos", "--", "q")))
+        assertFalse(isReadCommand(listOf("search", "--json", "--limit", "20", "--page", "2", "--types", "checkpoints,commits,sessions", "q")))
+        assertFalse(isReadCommand(listOf("search", "--json", "--limit", "20", "--page", "2", "--types", "checkpoints,commits,sessions", "--")))
+        assertFalse(isReadCommand(listOf("search", "--json", "--limit", "20", "--page", "2", "--all-repos", "--", "q")))
+    }
+
+    @Test
+    fun `only a CLI from 0_14_0 on is asked for types`() {
+        fun version(line: String) = parseCliVersion("Entire CLI $line\nGo version: go1.27.4")
+        assertFalse(searchTakesTypes(null))
+        assertFalse(searchTakesTypes(version("0.12.0")))
+        assertFalse(searchTakesTypes(version("0.13.7")))
+        assertFalse(searchTakesTypes(version("0.13.8-nightly.202612120617.590bec163")))
+        assertTrue(searchTakesTypes(version("0.14.0")))
+        assertTrue(searchTakesTypes(version("v0.14.0")))
+        assertTrue(searchTakesTypes(version("0.14.1-nightly.202612131016.f8ab5d00e")))
+        assertTrue(searchTakesTypes(version("0.15.0")))
+        assertTrue(searchTakesTypes(version("1.0.0")))
+        // A build from source has no number, and is taken to be the latest.
+        assertTrue(searchTakesTypes(version("dev")))
+    }
+
+    @Test
+    fun `the oldest supported CLI is still 0_12_0`() {
+        fun supported(line: String) = isSupportedVersion(parseCliVersion("Entire CLI $line")!!)
+        assertFalse(supported("0.11.9"))
+        assertTrue(supported("0.12.0"))
+        assertTrue(supported("0.12.0-rc.1"))
+        assertTrue(supported("0.13.4"))
+        assertTrue(supported("1.0.0"))
+        assertTrue(supported("dev"))
     }
 
     @Test
