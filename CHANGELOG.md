@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 (2026-12-14)
+
+- Entire's search fills its pages again with Entire CLI 0.14.0 or later. From 0.14.0, `entire search` also returns trails, which the plugin does not list among its search results. Each trail took the place of a commit, checkpoint, or session on its page, and the Load more results row counted the trails in its number of pages. The plugin now asks a CLI of 0.14.0 or later for commits, checkpoints, and sessions only. With an older CLI, the search runs as before.
+
 ## 0.1.1 (2026-11-27)
 
 The first release on [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/36279-entire), for JetBrains IDEs 2025.3.1 through 2026.3.
