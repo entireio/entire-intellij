@@ -215,12 +215,16 @@ class EntireCli(
      * the repository from the origin remote. The query goes after `--`, so
      * nothing in it is read as a flag. Filters such as `author:alice` work
      * inside it.
+     *
+     * With `types`, the CLI is asked for those three types only. Pass what
+     * [searchTakesTypes] says of the CLI's version: an older CLI refuses the
+     * flag.
      */
-    suspend fun search(cwd: String, query: String, limit: Int, page: Int): CallResult<SearchPage> {
+    suspend fun search(cwd: String, query: String, limit: Int, page: Int, types: Boolean = false): CallResult<SearchPage> {
         val text = query.trim()
         if (text.isEmpty() || text.length > 500 || text.any { it.isISOControl() }) return fail(FailureKind.UNEXPECTED_OUTPUT, "That is not a search.")
         if (limit !in 1..100 || page !in 1..1000) return fail(FailureKind.UNEXPECTED_OUTPUT, "That is not a page of results.")
-        val result = run(cwd, searchArgs(text, limit, page), timeoutMs = SEARCH_TIMEOUT_MS)
+        val result = run(cwd, searchArgs(text, limit, page, types), timeoutMs = SEARCH_TIMEOUT_MS)
         // Asked in a clone whose origin Entire cannot place, the CLI says so and prints nothing.
         if (result.text().isBlank() && NO_SEARCH_REPO.containsMatchIn(result.stderr)) {
             return fail(FailureKind.NO_ACCESS, "Entire cannot search this repository, because its origin is not a repository on Entire.", lastLines(result.stderr))
@@ -386,9 +390,43 @@ private const val SEARCH_TIMEOUT_MS = 30_000L
 private val NO_SEARCH_REPO = Regex("could not determine current repository", RegexOption.IGNORE_CASE)
 private val SEARCH_FAILURES = FailureWording(remote = true, notFound = "Entire found nothing to search for this repository.")
 
-/** `entire search` for one page, with the query after `--`. */
-fun searchArgs(query: String, limit: Int, page: Int): List<String> =
-    listOf("search", "--json", "--limit", limit.toString(), "--page", page.toString(), "--", query)
+/** The result types the plugin lists, as the value of the CLI's `--types` flag. */
+const val SEARCH_TYPES = "checkpoints,commits,sessions"
+
+/** The first CLI whose search returns trails, and takes `--types` to leave them out. */
+private val SEARCH_TYPES_CLI_VERSION = CliVersion(raw = "0.14.0", major = 0, minor = 14, patch = 0)
+
+/**
+ * Whether `entire search` of this CLI takes `--types`. From 0.14.0 a search
+ * returns trails too, which the plugin has no row for, and each one takes the
+ * place of a result on its page. An older CLI refuses the flag, and returns
+ * no trails. An unknown version is taken to be an older one.
+ */
+fun searchTakesTypes(version: CliVersion?): Boolean = version != null && atLeast(version, SEARCH_TYPES_CLI_VERSION)
+
+/**
+ * `entire search` for one page, with the query after `--`. With `types`, it
+ * asks only for the types the plugin lists.
+ */
+fun searchArgs(query: String, limit: Int, page: Int, types: Boolean = false): List<String> =
+    listOf("search", "--json", "--limit", limit.toString(), "--page", page.toString()) +
+        (if (types) listOf("--types", SEARCH_TYPES) else emptyList()) +
+        listOf("--", query)
+
+/**
+ * Whether these are the arguments of a search as [searchArgs] writes them:
+ * with no `--types`, or with the plugin's own list of them.
+ */
+private fun isSearchCommand(args: List<String>): Boolean {
+    if (args.size < 8 || args[1] != "--json" || args[2] != "--limit" || args[4] != "--page") return false
+    if (args[3].toIntOrNull() == null || args[5].toIntOrNull() == null) return false
+    val rest = args.subList(6, args.size)
+    return when (rest.size) {
+        2 -> rest[0] == "--"
+        4 -> rest[0] == "--types" && rest[1] == SEARCH_TYPES && rest[2] == "--"
+        else -> false
+    }
+}
 
 /** `entire brain viz` listens in well under a second. This leaves room for a slow disk. */
 private const val BRAIN_VIZ_READY_MS = 20_000L
@@ -449,8 +487,7 @@ fun isReadCommand(args: List<String>): Boolean {
         "auth" -> args == AUTH_STATUS_ARGS
         "agent" -> args == AGENT_LIST_ARGS
         // Search reads Entire and changes nothing. Its query is the one argument after `--`.
-        "search" -> args.size == 8 && args[1] == "--json" && args[2] == "--limit" && args[4] == "--page" && args[6] == "--" &&
-            args[3].toIntOrNull() != null && args[5].toIntOrNull() != null
+        "search" -> isSearchCommand(args)
         "trail" -> second == "list" || second == "show" || second == "timeline"
         else -> false
     }

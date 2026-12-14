@@ -36,13 +36,19 @@ fun parseCliVersion(output: String): CliVersion? {
     return CliVersion(raw = "$major.$minor.$patch$suffix", major = numbers[0], minor = numbers[1], patch = numbers[2])
 }
 
-/** Pre-release builds of the minimum version count as supported. */
-fun isSupportedVersion(version: CliVersion): Boolean {
+/**
+ * Whether a version is `floor` or later. A build from source counts as the
+ * latest, and so does a pre-release build of `floor` itself.
+ */
+fun atLeast(version: CliVersion, floor: CliVersion): Boolean {
     if (version.development) return true
-    if (version.major != MIN_CLI_VERSION.major) return version.major > MIN_CLI_VERSION.major
-    if (version.minor != MIN_CLI_VERSION.minor) return version.minor > MIN_CLI_VERSION.minor
-    return version.patch >= MIN_CLI_VERSION.patch
+    if (version.major != floor.major) return version.major > floor.major
+    if (version.minor != floor.minor) return version.minor > floor.minor
+    return version.patch >= floor.patch
 }
+
+/** Pre-release builds of the minimum version count as supported. */
+fun isSupportedVersion(version: CliVersion): Boolean = atLeast(version, MIN_CLI_VERSION)
 
 enum class CliSource { SETTING, PATH, KNOWN, SHELL }
 

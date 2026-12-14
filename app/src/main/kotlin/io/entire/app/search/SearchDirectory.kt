@@ -4,9 +4,11 @@ import io.entire.app.ports.HostLog
 import io.entire.app.repo.RepoContext
 import io.entire.core.CallResult
 import io.entire.core.Failure
+import io.entire.core.cli.CliVersion
 import io.entire.core.cli.EntireCli
 import io.entire.core.cli.SEARCH_PAGE
 import io.entire.core.cli.SearchHit
+import io.entire.core.cli.searchTakesTypes
 
 /** What Entire's search found for one query in one repository, as far as its pages have been read. */
 class SearchResults(val query: String) {
@@ -17,7 +19,7 @@ class SearchResults(val query: String) {
     var page = 0
     var totalPages = 0
 
-    /** How many results the query has in all, of every type, including the ones the plugin does not list. */
+    /** How many results the query has in all. A CLI older than 0.14.0 also counts the types the plugin does not list. */
     var total = 0L
 
     /** A page is being read. */
@@ -38,6 +40,8 @@ class SearchResults(val query: String) {
  */
 class SearchDirectory(
     private val cli: () -> EntireCli?,
+    /** The version that CLI reported, which says whether it can be asked for some result types only. */
+    private val cliVersion: () -> CliVersion?,
     private val log: HostLog,
     private val changed: () -> Unit,
 ) {
@@ -86,7 +90,7 @@ class SearchDirectory(
             changed()
             return false
         }
-        val answer = current.search(repo.root, results.query, SEARCH_PAGE, results.page + 1)
+        val answer = current.search(repo.root, results.query, SEARCH_PAGE, results.page + 1, types = searchTakesTypes(cliVersion()))
         // A newer search, or a cleared one, makes this answer stale.
         if (read != repo.searchReads || repo.search !== results) return true
         results.loading = false

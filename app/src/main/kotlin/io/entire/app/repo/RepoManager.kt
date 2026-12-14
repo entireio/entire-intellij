@@ -453,7 +453,7 @@ class RepoManager(
         return view.copy(rows = rows)
     }
 
-    val search = SearchDirectory({ cli }, log, { publish() })
+    val search = SearchDirectory({ cli }, { cliVersion }, log, { publish() })
 
     /** Searches Entire for a query in each repository where Entire is enabled, and shows the first page. */
     suspend fun searchEntire(query: String) = withContext(state) {
